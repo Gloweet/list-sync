@@ -1131,32 +1131,25 @@ def process_book_item(
 
 def _get_collection_tags(synced_lists: List[Dict[str, str]]) -> List[str]:
     """
-    Generate collection tags from synced lists configuration.
-    
+    Collection tags come from the list's own display name.
+
+    Provider names (AniList, Letterboxd, Trakt, MDBList...) must never become
+    book tags: they say where a list lives, not who the books belong to, and
+    they used to leak into every downloaded book. A list with no name gets no
+    tag.
+
     Args:
         synced_lists: List of synced list info dicts with 'type' and 'id' keys
-        
+
     Returns:
         List of unique tag names
     """
     tags = set()
     for sl in synced_lists or []:
-        list_type = sl.get('type', '')
-        list_id = sl.get('id', '')
-        if list_type == 'babelio':
-            tags.add('Librairie de PheonBest')
-        elif list_type == 'anilist':
-            tags.add('AniList')
-        elif list_type == 'letterboxd':
-            tags.add('Letterboxd')
-        elif list_type == 'trakt':
-            tags.add('Trakt')
-        elif list_type == 'mdblist':
-            tags.add('MDBList')
-        elif list_type == 'stevenlu':
-            tags.add('Steven Lu')
-        else:
-            tags.add(list_type.capitalize())
+        settings = get_list_settings(sl.get('type', ''), sl.get('id', '')) or {}
+        name = (settings.get('name') or '').strip()
+        if name:
+            tags.add(name)
     return list(tags)
 
 
