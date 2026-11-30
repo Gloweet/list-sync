@@ -307,6 +307,30 @@
               />
             </div>
 
+            <!-- Babelio: one account per list, no URL -->
+            <div v-else-if="isBabelio" class="space-y-3">
+              <Input
+                v-model="babelioEmail"
+                label="Email Babelio"
+                type="email"
+                placeholder="vous@example.com"
+                :error="error"
+              />
+              <Input
+                v-model="babelioPassword"
+                label="Mot de passe Babelio"
+                type="password"
+                placeholder="••••••••"
+              />
+              <div class="flex items-start gap-2 p-2.5 rounded-lg bg-purple-500/10 border border-purple-500/20">
+                <component :is="InfoIcon" :size="14" class="text-purple-400 flex-shrink-0 mt-0.5" />
+                <p class="text-[11px] text-muted-foreground leading-relaxed">
+                  Chaque liste Babelio utilise son propre compte : chacun peut synchroniser sa bibliothèque.
+                  Les livres sont demandés à Shelfmark.
+                </p>
+              </div>
+            </div>
+
             <!-- Provider without Presets (Custom Input Only) -->
             <div v-else class="space-y-3">
               <Input
@@ -538,6 +562,10 @@ const api = useApiService()
 // State
 const currentStep = ref(1)
 const selectedSource = ref('')
+// Babelio has no shareable list URL: a list is one account's own bookshelf.
+const babelioEmail = ref('')
+const babelioPassword = ref('')
+const isBabelio = computed(() => selectedSource.value === 'babelio')
 const listId = ref('')
 const error = ref('')
 const loading = ref(false)
@@ -629,6 +657,7 @@ const sources = [
   { label: 'TMDB', value: 'tmdb', icon: GlobeIcon, color: 'text-cyan-400', bgColor: 'bg-cyan-500/20', borderColor: 'border-cyan-500/40' },
   { label: 'TVDB', value: 'tvdb', icon: CalendarIcon, color: 'text-indigo-400', bgColor: 'bg-indigo-500/20', borderColor: 'border-indigo-500/40' },
   { label: 'AniList', value: 'anilist', icon: SparklesIcon, color: 'text-amber-400', bgColor: 'bg-amber-500/20', borderColor: 'border-amber-500/40' },
+  { label: 'Babelio', value: 'babelio', icon: BookOpenIcon, color: 'text-emerald-400', bgColor: 'bg-emerald-500/20', borderColor: 'border-emerald-500/40' },
 ]
 
 // Trakt special options
@@ -1086,6 +1115,7 @@ const openPresetUrl = (event: Event, provider: string, value: string) => {
 }
 
 const getFinalListId = () => {
+  if (isBabelio.value) return babelioEmail.value.trim().toLowerCase()
   if (isTraktSpecial.value) {
     return `${selectedTraktType.value}:${selectedTraktMedia.value}`
   }
@@ -1098,6 +1128,7 @@ const getFinalListType = () => {
 }
 
 const getDisplayName = () => {
+  if (isBabelio.value) return `Librairie de ${babelioEmail.value.split('@')[0]}`
   if (isTraktSpecial.value) {
     const type = selectedTraktType.value.charAt(0).toUpperCase() + selectedTraktType.value.slice(1)
     const media = selectedTraktMedia.value === 'movies' ? 'Movies' : 'TV Shows'
@@ -1179,7 +1210,9 @@ const handleAddList = () => {
       listId: finalListId,
       displayName: getDisplayName(),
       listType: finalListType,
-      mediaType: isTraktSpecial.value ? selectedTraktMedia.value : undefined
+      mediaType: isTraktSpecial.value ? selectedTraktMedia.value : undefined,
+      babelioEmail: isBabelio.value ? babelioEmail.value.trim().toLowerCase() : undefined,
+      babelioPassword: isBabelio.value ? babelioPassword.value : undefined
     }
     
     listsToAdd.value.push(newList)
@@ -1187,6 +1220,8 @@ const handleAddList = () => {
   
   // Clear current selection state to prevent showing as "current" in sidebar
   listId.value = ''
+  babelioEmail.value = ''
+  babelioPassword.value = ''
   selectedTraktType.value = ''
   selectedTraktMedia.value = ''
   
@@ -1224,6 +1259,18 @@ const validateInput = () => {
     return true
   }
   
+  if (isBabelio.value) {
+    if (!babelioEmail.value.trim() || !babelioEmail.value.includes('@')) {
+      error.value = 'A valid Babelio email is required'
+      return false
+    }
+    if (!babelioPassword.value) {
+      error.value = 'The Babelio password is required'
+      return false
+    }
+    return true
+  }
+
   const value = listId.value.trim()
   if (!value) {
     error.value = 'This field is required'
@@ -1328,6 +1375,9 @@ const handleSubmitAll = async () => {
         list_type: list.listType || list.source,
         list_id: list.listId,
         user_id: String(selectedUserId.value),
+        ...(list.babelioEmail
+          ? { babelio_email: list.babelioEmail, babelio_password: list.babelioPassword }
+          : {}),
       })
     }
 

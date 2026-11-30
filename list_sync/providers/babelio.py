@@ -29,6 +29,7 @@ live site, but the post-captcha login form field names are best-effort
 (matched generically by input type, not hardcoded names).
 """
 
+import hashlib
 import html as html_module
 import json
 import logging
@@ -46,7 +47,17 @@ from ..utils.logger import DATA_DIR
 
 BASE_URL = "https://www.babelio.com"
 
-_SESSION_CACHE_PATH = os.path.join(DATA_DIR, "babelio_session.json")
+_LEGACY_SESSION_CACHE_PATH = os.path.join(DATA_DIR, "babelio_session.json")
+
+
+def _session_cache_path(email: str) -> str:
+    """One cookie jar per Babelio account.
+
+    Several users can each add their own bookshelf, and a shared jar would
+    make them fight over the same session file (and each other's library).
+    """
+    digest = hashlib.sha1((email or "").strip().lower().encode()).hexdigest()[:10]
+    return os.path.join(DATA_DIR, f"babelio_session_{digest}.json")
 
 _REQUEST_HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0",
@@ -94,11 +105,12 @@ _BABELIO_BOOK_ID_RE = re.compile(r'/livres/[^/"]+/(\d+)')
 # Session cache
 # ---------------------------------------------------------------------------
 
-def _load_cached_cookies() -> Optional[Dict[str, str]]:
+def _load_cached_cookies(email: str = "") -> Optional[Dict[str, str]]:
+    path = _session_cache_path(email) if email else _LEGACY_SESSION_CACHE_PATH
     try:
-        if not os.path.exists(_SESSION_CACHE_PATH):
+        if not os.path.exists(path):
             return None
-        with open(_SESSION_CACHE_PATH, "r", encoding="utf-8") as fh:
+        with open(path, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         cookies = data.get("cookies")
         return cookies if cookies else None
@@ -107,10 +119,11 @@ def _load_cached_cookies() -> Optional[Dict[str, str]]:
         return None
 
 
-def _save_cookies(cookies: Dict[str, str]) -> None:
+def _save_cookies(cookies: Dict[str, str], email: str = "") -> None:
+    path = _session_cache_path(email) if email else _LEGACY_SESSION_CACHE_PATH
     try:
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(_SESSION_CACHE_PATH, "w", encoding="utf-8") as fh:
+        with open(path, "w", encoding="utf-8") as fh:
             json.dump({"cookies": cookies, "saved_at": time.time()}, fh)
         logging.debug("Babelio: session cookies cached to disk")
     except Exception as exc:  # noqa: BLE001
@@ -475,7 +488,7 @@ def _log_page_state(sb, label: str) -> None:
 
 
 def _get_authenticated_session(email: str, password: str) -> requests.Session:
-    cached = _load_cached_cookies()
+    cached = _load_cached_cookies(email)
     if cached:
         session = _build_session(cached)
         try:
@@ -511,7 +524,7 @@ def _get_authenticated_session(email: str, password: str) -> requests.Session:
             "Babelio login failed - could not pass the security check or authenticate. "
             "Check BABELIO_EMAIL/BABELIO_PASSWORD and the logs for details."
         )
-    _save_cookies(cookies)
+    _save_cookies(cookies, email)
     return _build_session(cookies)
 
 
@@ -575,7 +588,8 @@ def _parse_book_rows(html_text: str) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 @register_provider("babelio")
-def fetch_babelio_list(list_id: str = "mabibliotheque") -> List[Dict[str, Any]]:
+def fetch_babelio_list(list_id: str = "mabibliotheque",
+                       settings: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """
     Fetch the authenticated Babelio account's library (mabibliotheque.php,
     paginated). `list_id` is accepted for interface consistency with other
@@ -589,9 +603,12 @@ def fetch_babelio_list(list_id: str = "mabibliotheque") -> List[Dict[str, Any]]:
         List[Dict[str, Any]]: Book items (title, author, year, media_type="book",
             babelio_id, babelio_url, editor)
     """
-    email, password = get_babelio_credentials()
+    email, password = get_babelio_credentials(settings)
     if not (email and password):
-        raise ValueError("BABELIO_EMAIL and BABELIO_PASSWORD must be set to sync a Babelio list")
+        raise ValueError(
+            "Babelio needs an account: set the email/password on the list, "
+            "or BABELIO_EMAIL/BABELIO_PASSWORD for the instance default"
+        )
 
     logging.info("Fetching Babelio library (mabibliotheque.php)")
     session = _get_authenticated_session(email, password)

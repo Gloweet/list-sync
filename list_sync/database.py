@@ -285,6 +285,10 @@ def init_database():
             ("download_audiobooks", "ALTER TABLE lists ADD COLUMN download_audiobooks INTEGER DEFAULT 1"),
             ("ebook_language_profile_id", "ALTER TABLE lists ADD COLUMN ebook_language_profile_id INTEGER"),
             ("audiobook_language_profile_id", "ALTER TABLE lists ADD COLUMN audiobook_language_profile_id INTEGER"),
+            # Per-list Babelio account, so several people can sync their own
+            # bookshelf (the env pair stays the instance-wide fallback).
+            ("babelio_email", "ALTER TABLE lists ADD COLUMN babelio_email TEXT"),
+            ("babelio_password", "ALTER TABLE lists ADD COLUMN babelio_password TEXT"),
         ):
             try:
                 cursor.execute(ddl)
@@ -648,7 +652,8 @@ def get_list_settings(list_type: str, list_id: str) -> Dict[str, Any]:
         cursor = conn.cursor()
         cursor.execute(
             """SELECT name, download_ebooks, download_audiobooks,
-                      ebook_language_profile_id, audiobook_language_profile_id
+                      ebook_language_profile_id, audiobook_language_profile_id,
+                      babelio_email, babelio_password
                FROM lists WHERE list_type = ? AND list_id = ?""",
             (list_type, list_id),
         )
@@ -661,6 +666,8 @@ def get_list_settings(list_type: str, list_id: str) -> Dict[str, Any]:
             "download_audiobooks": True,
             "ebook_language_profile_id": None,
             "audiobook_language_profile_id": None,
+            "babelio_email": None,
+            "babelio_password": None,
         }
     return {
         "name": row[0],
@@ -668,6 +675,8 @@ def get_list_settings(list_type: str, list_id: str) -> Dict[str, Any]:
         "download_audiobooks": bool(row[2]) if row[2] is not None else True,
         "ebook_language_profile_id": row[3],
         "audiobook_language_profile_id": row[4],
+        "babelio_email": row[5],
+        "babelio_password": row[6],
     }
 
 

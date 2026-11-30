@@ -133,8 +133,13 @@ class SyncIntervalUpdate(BaseModel):
 
 class ListAdd(BaseModel):
     list_type: str
-    list_id: str
+    list_id: str = ""
     user_id: str = "1"
+    # Babelio only: each list carries its own account, so several people can
+    # sync their own bookshelf instead of sharing BABELIO_EMAIL/PASSWORD.
+    babelio_email: Optional[str] = None
+    babelio_password: Optional[str] = None
+    name: Optional[str] = None
 
 class ListSettingsUpdate(BaseModel):
     name: Optional[str] = None
@@ -3192,7 +3197,35 @@ async def add_list(list_add: ListAdd):
         list_type = list_add.list_type
         list_id = list_add.list_id
         user_id = list_add.user_id
-        
+
+        # Babelio has no shareable list URL: a list *is* one account's own
+        # bookshelf, so the id is derived from the email and must be unique per
+        # account.
+        if list_type == "babelio":
+            email = (list_add.babelio_email or "").strip().lower()
+            if not email or not (list_add.babelio_password or ""):
+                raise HTTPException(
+                    status_code=400,
+                    detail="A Babelio list needs babelio_email and babelio_password",
+                )
+            list_id = f"mabibliotheque:{email}"
+            save_list_id(list_id, list_type, None, item_count=0, user_id=user_id)
+            with sqlite3.connect(DB_FILE) as conn:
+                conn.execute(
+                    """UPDATE lists SET babelio_email = ?, babelio_password = ?, name = COALESCE(?, name)
+                       WHERE list_type = ? AND list_id = ?""",
+                    (email, list_add.babelio_password, list_add.name, list_type, list_id),
+                )
+                conn.commit()
+            logging.info(f"Added Babelio list for {email}")
+            return {
+                "success": True,
+                "message": f"Added babelio list for {email}",
+                "list_url": None,
+                "item_count": 0,
+                "user_id": user_id,
+            }
+
         # Auto-detect special Trakt lists (trending:movies, popular:shows, etc.)
         if list_type == "trakt" and ':' in list_id:
             parts = list_id.split(':')

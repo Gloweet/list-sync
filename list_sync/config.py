@@ -8,7 +8,7 @@ import json
 import os
 import sqlite3
 import time
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import requests
 from cryptography.fernet import Fernet
@@ -211,24 +211,38 @@ def get_tvdb_api_key() -> Optional[str]:
     return api_key
 
 
-def get_babelio_credentials() -> Tuple[Optional[str], Optional[str]]:
+def get_babelio_credentials(settings: Optional[Dict[str, Any]] = None) -> Tuple[Optional[str], Optional[str]]:
     """
-    Get Babelio (babelio.com) login credentials from environment variables.
-    
+    Get Babelio (babelio.com) login credentials.
+
+    Per-list credentials (set when a user adds their own Babelio bookshelf)
+    win over the instance-wide BABELIO_EMAIL/BABELIO_PASSWORD pair.
+
+    Args:
+        settings: the list's settings dict, as returned by get_list_settings()
+
     Returns:
         Tuple[Optional[str], Optional[str]]: Email and password, or (None, None) if unset
     """
+    import logging
+
+    if settings:
+        email = (settings.get("babelio_email") or "").strip()
+        password = settings.get("babelio_password") or ""
+        if email and password:
+            logging.info("Babelio credentials loaded from list settings")
+            return email, password
+
     if os.path.exists('.env'):
         load_dotenv()
-    
+
     email = os.getenv('BABELIO_EMAIL')
     password = os.getenv('BABELIO_PASSWORD')
-    import logging
     if email and password:
         logging.info("Babelio credentials loaded from environment")
     else:
         logging.warning("BABELIO_EMAIL/BABELIO_PASSWORD not set - Babelio provider will not work")
-    
+
     return email, password
 
 
@@ -493,7 +507,12 @@ def load_env_lists() -> bool:
         babelio_lists = get_list_setting('babelio_lists')
         babelio_email = get_list_setting('babelio_email') or os.getenv('BABELIO_EMAIL', '')
         babelio_password = get_list_setting('babelio_password') or os.getenv('BABELIO_PASSWORD', '')
-        if babelio_lists and 'mabibliotheque' in babelio_lists.lower():
+        # Only bootstrap the env account when no Babelio list exists at all:
+        # lists added from the UI carry their own credentials and id
+        # ("mabibliotheque:<email>"), and adding the env list on top would sync
+        # the same bookshelf twice.
+        has_babelio_list = any(list_type == "babelio" for list_type, _ in existing_set)
+        if babelio_lists and 'mabibliotheque' in babelio_lists.lower() and not has_babelio_list:
             if babelio_email and babelio_password:
                 add_list_if_new("mabibliotheque", "babelio")
             else:

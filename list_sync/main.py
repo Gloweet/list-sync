@@ -3,6 +3,7 @@ Main entry point for the List-Sync application.
 """
 
 import datetime
+import inspect
 import logging
 import os
 import re
@@ -291,7 +292,13 @@ def fetch_media_from_lists(list_ids: List[Dict[str, str]], is_single_list: bool 
             logging.info(f"Fetching {list_type.upper()} list: {list_id}")
             # Get the appropriate provider function
             provider_func = get_provider(list_type)
-            media_items = provider_func(list_id)
+            # Providers that need per-list configuration (Babelio: its own
+            # account) declare a `settings` parameter; the others keep the
+            # plain list_id signature.
+            if 'settings' in inspect.signature(provider_func).parameters:
+                media_items = provider_func(list_id, settings=book_settings)
+            else:
+                media_items = provider_func(list_id)
             
             # Construct the URL for this list
             list_url = construct_list_url(list_type, list_id)

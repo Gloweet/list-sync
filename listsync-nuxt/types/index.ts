@@ -95,6 +95,9 @@ export interface CreateListRequest {
   list_type: 'imdb' | 'trakt' | 'trakt_special' | 'letterboxd' | 'mdblist' | 'stevenlu' | 'tmdb' | 'simkl' | 'tvdb' | 'anilist' | 'babelio'
   list_id: string
   user_id?: string
+  // Babelio only: each list carries its own account
+  babelio_email?: string
+  babelio_password?: string
 }
 
 export interface OverseerrUser {
