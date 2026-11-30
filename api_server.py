@@ -3248,6 +3248,9 @@ async def add_list(list_add: ListAdd):
             "item_count": 0,
             "user_id": user_id
         }
+    except HTTPException:
+        # Validation errors (missing Babelio credentials) must keep their status.
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
