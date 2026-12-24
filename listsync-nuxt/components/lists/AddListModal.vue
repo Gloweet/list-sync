@@ -321,6 +321,7 @@
                 label="Mot de passe Babelio"
                 type="password"
                 placeholder="••••••••"
+                revealable
               />
               <div class="flex items-start gap-2 p-2.5 rounded-lg bg-purple-500/10 border border-purple-500/20">
                 <component :is="InfoIcon" :size="14" class="text-purple-400 flex-shrink-0 mt-0.5" />
@@ -903,6 +904,9 @@ const isUrlRequired = computed(() => ['tmdb', 'tvdb', 'anilist'].includes(select
 const canProceed = computed(() => {
   if (isTraktSpecial.value) {
     return selectedTraktType.value !== '' && selectedTraktMedia.value !== ''
+  }
+  if (isBabelio.value) {
+    return babelioEmail.value.trim() !== '' && babelioEmail.value.includes('@') && babelioPassword.value !== '' && !error.value
   }
   return listId.value.trim() !== '' && !error.value
 })

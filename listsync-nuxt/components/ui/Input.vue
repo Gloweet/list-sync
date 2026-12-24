@@ -16,7 +16,7 @@
       <!-- Input Field -->
       <input
         :id="inputId"
-        :type="type"
+        :type="effectiveType"
         :value="modelValue"
         :placeholder="placeholder"
         :disabled="disabled"
@@ -29,9 +29,21 @@
         @focus="handleFocus"
       />
 
+      <!-- Password Reveal Toggle -->
+      <button
+        v-if="revealable && type === 'password'"
+        type="button"
+        tabindex="-1"
+        class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+        :aria-label="showPassword ? 'Hide password' : 'Show password'"
+        @click="showPassword = !showPassword"
+      >
+        <component :is="showPassword ? EyeOffIcon : EyeIcon" :size="16" />
+      </button>
+
       <!-- Clear Button -->
       <button
-        v-if="clearable && modelValue && !disabled && !readonly"
+        v-if="clearable && modelValue && !disabled && !readonly && !(revealable && type === 'password')"
         type="button"
         class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
         @click="handleClear"
@@ -48,7 +60,7 @@
 </template>
 
 <script setup lang="ts">
-import { X as XIcon } from 'lucide-vue-next'
+import { X as XIcon, Eye as EyeIcon, EyeOff as EyeOffIcon } from 'lucide-vue-next'
 import type { Component } from 'vue'
 
 interface Props {
@@ -64,6 +76,7 @@ interface Props {
   icon?: Component
   clearable?: boolean
   autocomplete?: string
+  revealable?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -73,7 +86,11 @@ const props = withDefaults(defineProps<Props>(), {
   required: false,
   clearable: false,
   autocomplete: 'off',
+  revealable: false,
 })
+
+const showPassword = ref(false)
+const effectiveType = computed(() => (props.revealable && props.type === 'password' && showPassword.value) ? 'text' : props.type)
 
 const emit = defineEmits<{
   'update:modelValue': [value: string | number]
@@ -121,8 +138,8 @@ const inputClasses = computed(() => {
     baseClasses.push('pl-10')
   }
 
-  // Add padding for clear button
-  if (props.clearable && props.modelValue) {
+  // Add padding for clear button / password reveal toggle
+  if ((props.clearable && props.modelValue) || (props.revealable && props.type === 'password')) {
     baseClasses.push('pr-10')
   }
 
