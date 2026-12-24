@@ -147,6 +147,9 @@ class ListSettingsUpdate(BaseModel):
     download_audiobooks: Optional[bool] = None
     ebook_language_profile_id: Optional[int] = None
     audiobook_language_profile_id: Optional[int] = None
+    notify_email: Optional[str] = None
+    notify_new_books: Optional[bool] = None
+    notify_available: Optional[bool] = None
 
 class LanguageRowModel(BaseModel):
     language: str
@@ -3150,6 +3153,9 @@ async def get_lists():
                 "download_audiobooks": list_item.get('download_audiobooks', True),
                 "ebook_language_profile_id": list_item.get('ebook_language_profile_id'),
                 "audiobook_language_profile_id": list_item.get('audiobook_language_profile_id'),
+                "notify_email": list_item.get('notify_email'),
+                "notify_new_books": list_item.get('notify_new_books', False),
+                "notify_available": list_item.get('notify_available', False),
             })
         
         return {"lists": formatted_lists}
@@ -6876,6 +6882,14 @@ async def get_settings():
         discord_enabled = get_setting_safe('discord_enabled', False)
         if isinstance(discord_enabled, str):
             discord_enabled = discord_enabled.lower() in ('true', '1', 'yes')
+
+        smtp_enabled = get_setting_safe('smtp_enabled', False)
+        if isinstance(smtp_enabled, str):
+            smtp_enabled = smtp_enabled.lower() in ('true', '1', 'yes')
+        try:
+            smtp_port = int(get_setting_safe('smtp_port', 587))
+        except (TypeError, ValueError):
+            smtp_port = 587
         
         frontend_domain = get_setting_safe('frontend_domain', 'http://localhost:3222')
         backend_domain = get_setting_safe('backend_domain', 'http://localhost:4222')
@@ -6915,6 +6929,12 @@ async def get_settings():
             # Notifications
             "discord_webhook": discord_webhook,
             "discord_enabled": bool(discord_webhook),
+            "smtp_enabled": smtp_enabled,
+            "smtp_host": get_setting_safe('smtp_host', 'smtp.gmail.com') or 'smtp.gmail.com',
+            "smtp_port": smtp_port,
+            "smtp_username": get_setting_safe('smtp_username', ''),
+            "smtp_password": get_setting_safe('smtp_password', '', mask=True),
+            "smtp_from_email": get_setting_safe('smtp_from_email', ''),
             
             # Trakt API
             "trakt_client_id": trakt_client_id,
@@ -6955,6 +6975,12 @@ async def get_settings():
             # Notifications
             "discord_webhook": '',
             "discord_enabled": False,
+            "smtp_enabled": False,
+            "smtp_host": 'smtp.gmail.com',
+            "smtp_port": 587,
+            "smtp_username": '',
+            "smtp_password": '',
+            "smtp_from_email": '',
             
             # Trakt API
             "trakt_client_id": '',
@@ -7132,6 +7158,49 @@ async def test_discord_notification(payload: dict = None):
         error_detail = f"Failed to send test notification: {str(e)}\n{traceback.format_exc()}"
         logging.error(error_detail)
         raise HTTPException(status_code=500, detail=f"Failed to send test notification: {str(e)}")
+
+@app.post("/api/notifications/test-email")
+async def test_email_notification(payload: dict = None):
+    """Send a test email using the SMTP settings (form values override stored ones)."""
+    try:
+        from list_sync.notifications.email import get_smtp_config, send_email
+        from list_sync.config import is_masked_value
+
+        cfg = get_smtp_config()
+        payload = payload or {}
+        if payload.get('to'):
+            cfg['to'] = str(payload['to']).strip()
+        for key in ('host', 'username', 'from_email'):
+            if payload.get(key):
+                cfg[key] = str(payload[key]).strip()
+        if payload.get('port'):
+            try:
+                cfg['port'] = int(payload['port'])
+            except (TypeError, ValueError):
+                pass
+        if payload.get('password') and not is_masked_value(payload['password']):
+            cfg['password'] = payload['password']
+        cfg['enabled'] = True
+
+        if not cfg.get('to'):
+            raise HTTPException(status_code=400, detail="A recipient email address is required")
+        if not (cfg.get('host') and cfg.get('username') and cfg.get('password')):
+            raise HTTPException(status_code=400, detail="SMTP host, username and password are required")
+
+        ok = send_email(
+            cfg['to'],
+            "Test email ListSync",
+            "Si tu lis ce message, les notifications email de ListSync fonctionnent correctement.",
+            smtp_config=cfg,
+        )
+        if not ok:
+            raise HTTPException(status_code=500, detail="Failed to send the test email - check the SMTP settings and server logs")
+        return {"success": True, "message": f"Test email sent to {cfg['to']}"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error sending test email: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to send test email: {str(e)}")
 
 def enrich_historic_data_with_database(historic_items):
     """Enrich historic log data with database fields (overseerr_id, imdb_id, year, media_type)"""

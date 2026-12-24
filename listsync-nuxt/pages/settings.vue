@@ -102,6 +102,12 @@
             v-model="settings.notifications"
             @test-notification="testNotification"
           />
+
+          <!-- Email (SMTP) Settings -->
+          <EmailSettings
+            v-model="settings.email"
+            @test-email="testEmailNotification"
+          />
         </div>
 
         <!-- Advanced Tab -->
@@ -251,6 +257,15 @@ const settings = ref({
     discordWebhook: '',
     enabled: false,
   },
+  email: {
+    enabled: false,
+    host: 'smtp.gmail.com',
+    port: 587,
+    username: '',
+    password: '',
+    fromEmail: '',
+    testRecipient: '',
+  },
   serviceEndpoints: {
     frontendDomain: '',
     backendDomain: '',
@@ -303,6 +318,16 @@ const loadSettings = async () => {
         discordWebhook: config.discord_webhook || '',
         enabled: config.discord_enabled || false,
       }
+
+      settings.value.email = {
+        enabled: config.smtp_enabled || false,
+        host: config.smtp_host || 'smtp.gmail.com',
+        port: config.smtp_port || 587,
+        username: config.smtp_username || '',
+        password: config.smtp_password || '',
+        fromEmail: config.smtp_from_email || '',
+        testRecipient: settings.value.email.testRecipient || '',
+      }
       
       settings.value.serviceEndpoints = {
         frontendDomain: config.frontend_domain || 'http://localhost:3222',
@@ -351,6 +376,12 @@ const handleSave = async () => {
       // Notifications
       discord_webhook: settings.value.notifications.discordWebhook,
       discord_enabled: settings.value.notifications.enabled,
+      smtp_enabled: settings.value.email.enabled,
+      smtp_host: settings.value.email.host,
+      smtp_port: settings.value.email.port,
+      smtp_username: settings.value.email.username,
+      smtp_password: settings.value.email.password,
+      smtp_from_email: settings.value.email.fromEmail,
       
       // Service Endpoints
       frontend_domain: settings.value.serviceEndpoints.frontendDomain,
@@ -408,6 +439,37 @@ const testNotification = async () => {
     showSuccess('Test Sent', 'Check your Discord channel for the test notification')
   } catch (error: any) {
     showError('Test Failed', error.message || 'Unable to send test notification')
+  }
+}
+
+// Test email
+const testEmailNotification = async () => {
+  try {
+    const recipient = settings.value.email.testRecipient?.trim()
+    if (!recipient) {
+      showError('Recipient Required', 'Please enter a test recipient email before testing')
+      return
+    }
+    if (!settings.value.email.username || !settings.value.email.password) {
+      showError('SMTP Incomplete', 'Please enter the SMTP username and password before testing')
+      return
+    }
+
+    showInfo('Sending Test', 'Sending test email...')
+
+    const api = useApiService()
+    await api.testEmailNotification({
+      to: recipient,
+      host: settings.value.email.host,
+      port: settings.value.email.port,
+      username: settings.value.email.username,
+      password: settings.value.email.password,
+      from_email: settings.value.email.fromEmail,
+    })
+
+    showSuccess('Test Sent', `Check ${recipient} for the test email`)
+  } catch (error: any) {
+    showError('Test Failed', error.message || 'Unable to send test email')
   }
 }
 

@@ -165,6 +165,65 @@
         </div>
       </Card>
 
+      <!-- Babelio book notification settings -->
+      <Card
+        v-if="list.list_type === 'babelio'"
+        variant="default"
+        class="glass-card border border-purple-500/30"
+      >
+        <div class="space-y-4">
+          <div>
+            <h3 class="text-lg font-bold text-foreground titillium-web-semibold bg-gradient-to-r from-purple-400 to-purple-600 bg-clip-text text-transparent">
+              Notifications
+            </h3>
+            <p class="text-xs text-muted-foreground mt-1">
+              Receive an email digest when books from this list are fetched or become available.
+            </p>
+          </div>
+
+          <Input
+            v-model="notifySettings.email"
+            label="Notification email"
+            type="email"
+            placeholder="marxer.noemie@gmail.com"
+          />
+
+          <label class="flex items-start gap-2 cursor-pointer group">
+            <input
+              v-model="notifySettings.notify_new_books"
+              type="checkbox"
+              class="mt-0.5 w-4 h-4 rounded border-2 border-purple-500/40 bg-black/40 text-purple-500 focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-black cursor-pointer transition-all"
+            />
+            <span class="text-sm text-muted-foreground group-hover:text-foreground transition-colors">
+              New books fetched from this list
+              <span class="block text-xs text-muted-foreground/80">One digest listing the books requested via Shelfmark</span>
+            </span>
+          </label>
+
+          <label class="flex items-start gap-2 cursor-pointer group">
+            <input
+              v-model="notifySettings.notify_available"
+              type="checkbox"
+              class="mt-0.5 w-4 h-4 rounded border-2 border-purple-500/40 bg-black/40 text-purple-500 focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-black cursor-pointer transition-all"
+            />
+            <span class="text-sm text-muted-foreground group-hover:text-foreground transition-colors">
+              Downloaded books available in Komga
+              <span class="block text-xs text-muted-foreground/80">Checked after the post-download library scan</span>
+            </span>
+          </label>
+
+          <div class="flex justify-end">
+            <Button
+              variant="primary"
+              :loading="savingNotifySettings"
+              @click="saveNotifySettings"
+            >
+              Save Notification Settings
+            </Button>
+          </div>
+        </div>
+      </Card>
+
       <!-- Items Preview -->
       <Card variant="default" class="glass-card border border-purple-500/30 hover:border-purple-400/50 transition-all duration-300">
         <div class="space-y-4">
@@ -310,6 +369,14 @@ const bookSettings = reactive({
 const ebookProfileId = ref<number>(0)
 const audiobookProfileId = ref<number>(0)
 
+// Babelio notification settings
+const savingNotifySettings = ref(false)
+const notifySettings = reactive({
+  email: '',
+  notify_new_books: false,
+  notify_available: false,
+})
+
 const displayName = computed(() => {
   return nameOverride.value || props.list?.display_name || props.list?.list_id || 'List Details'
 })
@@ -333,6 +400,9 @@ const applyListSettings = () => {
   bookSettings.download_audiobooks = props.list?.download_audiobooks !== false
   ebookProfileId.value = props.list?.ebook_language_profile_id || 0
   audiobookProfileId.value = props.list?.audiobook_language_profile_id || 0
+  notifySettings.email = props.list?.notify_email || ''
+  notifySettings.notify_new_books = props.list?.notify_new_books === true
+  notifySettings.notify_available = props.list?.notify_available === true
 }
 
 watch(() => props.list, applyListSettings, { immediate: true })
@@ -392,6 +462,27 @@ const saveBookSettings = async () => {
     showError('Save failed', error.message)
   } finally {
     savingBookSettings.value = false
+  }
+}
+
+const saveNotifySettings = async () => {
+  if (!props.list) return
+  savingNotifySettings.value = true
+  try {
+    const response = await api.updateList(props.list.list_type, props.list.list_id, {
+      notify_email: notifySettings.email.trim() || null,
+      notify_new_books: notifySettings.notify_new_books,
+      notify_available: notifySettings.notify_available,
+    })
+    notifySettings.email = response.notify_email || ''
+    notifySettings.notify_new_books = response.notify_new_books === true
+    notifySettings.notify_available = response.notify_available === true
+    showSuccess('Notification settings saved')
+    emit('updated')
+  } catch (error: any) {
+    showError('Save failed', error.message)
+  } finally {
+    savingNotifySettings.value = false
   }
 }
 

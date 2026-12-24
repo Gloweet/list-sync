@@ -32,6 +32,9 @@ export interface List {
   download_audiobooks?: boolean
   ebook_language_profile_id?: number | null
   audiobook_language_profile_id?: number | null
+  notify_email?: string | null
+  notify_new_books?: boolean
+  notify_available?: boolean
 }
 
 export interface LanguageOption {

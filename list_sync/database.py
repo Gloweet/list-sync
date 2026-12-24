@@ -289,6 +289,10 @@ def init_database():
             # bookshelf (the env pair stays the instance-wide fallback).
             ("babelio_email", "ALTER TABLE lists ADD COLUMN babelio_email TEXT"),
             ("babelio_password", "ALTER TABLE lists ADD COLUMN babelio_password TEXT"),
+            # Per-list email digests (opt-in): recipient + which events to email about.
+            ("notify_email", "ALTER TABLE lists ADD COLUMN notify_email TEXT"),
+            ("notify_new_books", "ALTER TABLE lists ADD COLUMN notify_new_books INTEGER DEFAULT 0"),
+            ("notify_available", "ALTER TABLE lists ADD COLUMN notify_available INTEGER DEFAULT 0"),
         ):
             try:
                 cursor.execute(ddl)
@@ -582,7 +586,8 @@ def load_list_ids() -> List[Dict[str, str]]:
         cursor.execute(
             """SELECT list_type, list_id, list_url, item_count, last_synced, user_id,
                       name, download_ebooks, download_audiobooks,
-                      ebook_language_profile_id, audiobook_language_profile_id
+                      ebook_language_profile_id, audiobook_language_profile_id,
+                      notify_email, notify_new_books, notify_available
                FROM lists"""
         )
         results = []
@@ -621,6 +626,9 @@ def load_list_ids() -> List[Dict[str, str]]:
             list_item["download_audiobooks"] = bool(row[8]) if len(row) > 8 and row[8] is not None else True
             list_item["ebook_language_profile_id"] = row[9] if len(row) > 9 else None
             list_item["audiobook_language_profile_id"] = row[10] if len(row) > 10 else None
+            list_item["notify_email"] = row[11] if len(row) > 11 else None
+            list_item["notify_new_books"] = bool(row[12]) if len(row) > 12 and row[12] is not None else False
+            list_item["notify_available"] = bool(row[13]) if len(row) > 13 and row[13] is not None else False
 
             results.append(list_item)
         return results
@@ -653,7 +661,8 @@ def get_list_settings(list_type: str, list_id: str) -> Dict[str, Any]:
         cursor.execute(
             """SELECT name, download_ebooks, download_audiobooks,
                       ebook_language_profile_id, audiobook_language_profile_id,
-                      babelio_email, babelio_password
+                      babelio_email, babelio_password,
+                      notify_email, notify_new_books, notify_available
                FROM lists WHERE list_type = ? AND list_id = ?""",
             (list_type, list_id),
         )
@@ -668,6 +677,9 @@ def get_list_settings(list_type: str, list_id: str) -> Dict[str, Any]:
             "audiobook_language_profile_id": None,
             "babelio_email": None,
             "babelio_password": None,
+            "notify_email": None,
+            "notify_new_books": False,
+            "notify_available": False,
         }
     return {
         "name": row[0],
@@ -677,6 +689,9 @@ def get_list_settings(list_type: str, list_id: str) -> Dict[str, Any]:
         "audiobook_language_profile_id": row[4],
         "babelio_email": row[5],
         "babelio_password": row[6],
+        "notify_email": row[7],
+        "notify_new_books": bool(row[8]) if row[8] is not None else False,
+        "notify_available": bool(row[9]) if row[9] is not None else False,
     }
 
 
@@ -701,6 +716,7 @@ def update_list_settings(list_type: str, list_id: str, changes: Dict[str, Any]) 
     allowed = {
         "name", "download_ebooks", "download_audiobooks",
         "ebook_language_profile_id", "audiobook_language_profile_id",
+        "notify_email", "notify_new_books", "notify_available",
     }
     unknown = set(changes) - allowed
     if unknown:
@@ -720,9 +736,18 @@ def update_list_settings(list_type: str, list_id: str, changes: Dict[str, Any]) 
                 raise ValueError(f"A list named '{value}' already exists")
             assignments.append("name = ?")
             values.append(value)
-        elif key in ("download_ebooks", "download_audiobooks"):
+        elif key in ("download_ebooks", "download_audiobooks", "notify_new_books", "notify_available"):
             assignments.append(f"{key} = ?")
             values.append(1 if value else 0)
+        elif key == "notify_email":
+            if value is not None:
+                value = str(value).strip().lower()
+                if not value:
+                    value = None
+                elif "@" not in value or "." not in value.split("@")[-1] or len(value) > 254:
+                    raise ValueError("Enter a valid notification email address")
+            assignments.append("notify_email = ?")
+            values.append(value)
         else:
             if value is not None:
                 profile = get_language_profile(int(value))

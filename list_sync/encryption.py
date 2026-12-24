@@ -168,6 +168,7 @@ SENSITIVE_KEYS = {
     'trakt_client_id',
     'discord_webhook',
     'tmdb_key',
+    'smtp_password',
 }
 
 

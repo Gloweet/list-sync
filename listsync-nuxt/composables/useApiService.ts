@@ -437,6 +437,13 @@ export function useApiService() {
       })
     },
 
+    async testEmailNotification(payload: Record<string, any>) {
+      return apiCall(`${baseURL}/notifications/test-email`, {
+        method: 'POST',
+        body: payload,
+      })
+    },
+
     // Alias for consistency with setup wizard
     async testDiscordWebhook(webhookUrl: string) {
       return apiCall(`${baseURL}/notifications/test`, {

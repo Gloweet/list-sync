@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import unicodedata
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Any, Optional, Tuple
 
@@ -33,6 +34,7 @@ from .database import (
 )
 from .languages import detect_language_in_text, normalize_language
 from .notifications.discord import send_to_discord_webhook
+from .notifications.email import send_new_books_digest, send_available_digest
 from .providers import get_provider, get_available_providers, SyncCancelledException
 from .ui.cli import handle_menu_choice, manage_lists
 from .ui.display import (
@@ -1228,6 +1230,53 @@ def _trigger_library_scans(
             logging.warning(f"🔄 {name}: could not trigger a library scan ({reason}): {e}")
 
 
+def _send_new_books_digests(requested_by_list: Dict[Tuple[str, str], List[Dict[str, Any]]]) -> None:
+    """Email each list's recipient about books just requested, if they opted in."""
+    for (list_type, list_id), books in requested_by_list.items():
+        if not books:
+            continue
+        try:
+            settings = get_list_settings(list_type, list_id) or {}
+            if not settings.get("notify_new_books") or not settings.get("notify_email"):
+                continue
+            list_name = settings.get("name") or list_id
+            send_new_books_digest(list_name, list_type.capitalize(), settings["notify_email"], books)
+        except Exception as e:
+            logging.warning(f"Could not send 'new books' email for {list_type}:{list_id}: {e}")
+
+
+def _after_download_scan_and_notify(
+    komga_client: Optional[KomgaClient],
+    audiobookshelf_client: Optional[Any],
+    requested_by_list: Dict[Tuple[str, str], List[Dict[str, Any]]],
+) -> None:
+    """Rescan libraries, then email lists whose requested books are now visible in Komga."""
+    _trigger_library_scans(komga_client, audiobookshelf_client, "after downloads")
+
+    if komga_client is None:
+        return
+
+    for (list_type, list_id), books in requested_by_list.items():
+        try:
+            settings = get_list_settings(list_type, list_id) or {}
+            if not settings.get("notify_available") or not settings.get("notify_email"):
+                continue
+            available = []
+            for book in books:
+                try:
+                    match = komga_client.find_book_by_title_author(book["title"], book.get("author"))
+                except Exception as e:
+                    logging.warning(f"Komga availability check failed for '{book['title']}': {e}")
+                    match = None
+                if match:
+                    available.append(book)
+            if available:
+                list_name = settings.get("name") or list_id
+                send_available_digest(list_name, settings["notify_email"], available)
+        except Exception as e:
+            logging.warning(f"Could not send 'available' email for {list_type}:{list_id}: {e}")
+
+
 def sync_books_to_shelfmark(
     book_items: List[Dict[str, Any]],
     shelfmark_client: Optional[ShelfmarkClient],
@@ -1296,6 +1345,7 @@ def sync_books_to_shelfmark(
     # Make the libraries reflect the filesystem before the presence checks,
     # otherwise a book downloaded since the last scan is requested again.
     _trigger_library_scans(komga_client, audiobookshelf_client, "before book checks")
+    requested_by_list: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
     for i, item in enumerate(book_items, 1):
         if check_cancellation_requested():
             logging.warning(f"⚠️ Cancellation detected during book processing at item {i}/{len(book_items)}")
@@ -1412,6 +1462,10 @@ def sync_books_to_shelfmark(
             print(f"✅ {title}: Successfully Requested ({i}/{len(book_items)})")
             # The book is downloaded by Shelfmark/qBittorrent and enters Komga
             # on the scan triggered below, then gets tagged on the next sync.
+            for source in get_source_lists_from_item(item):
+                source_type, source_id = source.get("type"), source.get("id")
+                if source_type and source_id:
+                    requested_by_list[(source_type, source_id)].append({"title": title, "author": author})
         elif status == "skipped":
             print(f"⏭️  {title}: Skipped ({i}/{len(book_items)})")
         elif status == "already_available":
@@ -1424,12 +1478,14 @@ def sync_books_to_shelfmark(
             if status in ("error", "request_failed"):
                 sync_results.error_items.append({"title": title, "error": result.get("error_message", "Unknown error")})
 
+    _send_new_books_digests(requested_by_list)
+
     # Downloads finish after this function returns; rescan once more so they
     # appear without waiting for the next daily sync.
     if komga_client or audiobookshelf_client:
         delayed_scan = threading.Timer(
             900,
-            lambda: _trigger_library_scans(komga_client, audiobookshelf_client, "after downloads"),
+            lambda: _after_download_scan_and_notify(komga_client, audiobookshelf_client, requested_by_list),
         )
         delayed_scan.daemon = True
         delayed_scan.start()
