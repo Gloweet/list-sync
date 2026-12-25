@@ -629,50 +629,61 @@ def fetch_babelio_list(list_id: str = "mabibliotheque",
 
     books: List[Dict[str, Any]] = []
     seen_ids = set()
-    page = 1
     max_pages = 200  # safety cap against an unexpected pagination loop
 
+    # The default bookshelf view ("Tous") excludes Babelio's Wishlist tab
+    # (s1=3), which is its own listing. We sync both: whether a book is on
+    # the to-read shelf or the wishlist, it should be downloaded.
+    sections = [
+        ("library", f"{BASE_URL}/mabibliotheque.php?pageN={{page}}"),
+        ("wishlist", f"{BASE_URL}/mabibliotheque.php?s1=3&pageN={{page}}"),
+    ]
+
     try:
-        while page <= max_pages:
-            check_and_raise_if_cancelled()
+        for section_name, url_template in sections:
+            page = 1
+            while page <= max_pages:
+                check_and_raise_if_cancelled()
 
-            url = f"{BASE_URL}/mabibliotheque.php?pageN={page}"
-            logging.info(f"Fetching Babelio library page {page}: {url}")
-            try:
-                resp = session.get(url, timeout=20)
-                resp.encoding = "iso-8859-1"
-                resp.raise_for_status()
-            except Exception as exc:  # noqa: BLE001
-                logging.error(f"Babelio: failed to fetch page {page}: {exc}")
-                break
+                url = url_template.format(page=page)
+                logging.info(f"Fetching Babelio {section_name} page {page}: {url}")
+                try:
+                    resp = session.get(url, timeout=20)
+                    resp.encoding = "iso-8859-1"
+                    resp.raise_for_status()
+                except Exception as exc:  # noqa: BLE001
+                    logging.error(f"Babelio: failed to fetch {section_name} page {page}: {exc}")
+                    break
 
-            if not _is_authenticated_page(resp.text):
-                logging.warning("Babelio: session appears to have expired mid-sync, stopping pagination")
-                break
+                if not _is_authenticated_page(resp.text):
+                    logging.warning("Babelio: session appears to have expired mid-sync, stopping pagination")
+                    break
 
-            page_books = _parse_book_rows(resp.text)
-            if not page_books:
-                logging.info(f"Babelio: no items on page {page}, stopping pagination")
-                break
+                page_books = _parse_book_rows(resp.text)
+                if not page_books:
+                    logging.info(f"Babelio: no items on {section_name} page {page}, stopping pagination")
+                    break
 
-            new_count = 0
-            for book in page_books:
-                key = book.get("babelio_id") or book["title"]
-                if key in seen_ids:
-                    continue
-                seen_ids.add(key)
-                books.append(book)
-                new_count += 1
+                new_count = 0
+                for book in page_books:
+                    key = book.get("babelio_id") or book["title"]
+                    if key in seen_ids:
+                        continue
+                    seen_ids.add(key)
+                    books.append(book)
+                    new_count += 1
 
-            logging.info(f"Babelio: page {page} -> {len(page_books)} items ({new_count} new)")
+                logging.info(
+                    f"Babelio: {section_name} page {page} -> {len(page_books)} items ({new_count} new)"
+                )
 
-            if new_count == 0:
-                # Pagination looped back to already-seen items - stop.
-                break
+                if new_count == 0:
+                    # Pagination looped back to already-seen items - stop.
+                    break
 
-            page += 1
+                page += 1
 
-        logging.info(f"Babelio library fetched successfully. Found {len(books)} books across {page - 1} pages.")
+        logging.info(f"Babelio library fetched successfully. Found {len(books)} books.")
         return books
 
     except SyncCancelledException:
