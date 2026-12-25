@@ -180,6 +180,7 @@
             <Input
               v-model="localValue.tmdbKey"
               type="password"
+              revealable
               placeholder="Enter your TMDB API key"
               :icon="KeyIcon"
               @update:model-value="emitUpdate"

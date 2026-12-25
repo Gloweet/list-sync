@@ -102,6 +102,7 @@
         <Input
           v-model="localValue.password"
           type="password"
+          revealable
           placeholder="Gmail App Password"
           autocomplete="new-password"
           @update:model-value="emitUpdate"

@@ -33,6 +33,8 @@ export interface List {
   ebook_language_profile_id?: number | null
   audiobook_language_profile_id?: number | null
   notify_email?: string | null
+  notify_cc?: string | null
+  notify_bcc?: string | null
   notify_new_books?: boolean
   notify_available?: boolean
 }

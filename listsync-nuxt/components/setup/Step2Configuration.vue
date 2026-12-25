@@ -30,6 +30,7 @@
           id="trakt-client-id"
           v-model="localValue.trakt_client_id"
           type="password"
+          revealable
           placeholder="Leave empty to skip"
           :icon="KeyIcon"
           :disabled="isValidating || isTestingTrakt"

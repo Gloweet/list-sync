@@ -148,6 +148,8 @@ class ListSettingsUpdate(BaseModel):
     ebook_language_profile_id: Optional[int] = None
     audiobook_language_profile_id: Optional[int] = None
     notify_email: Optional[str] = None
+    notify_cc: Optional[str] = None
+    notify_bcc: Optional[str] = None
     notify_new_books: Optional[bool] = None
     notify_available: Optional[bool] = None
 
@@ -3154,6 +3156,8 @@ async def get_lists():
                 "ebook_language_profile_id": list_item.get('ebook_language_profile_id'),
                 "audiobook_language_profile_id": list_item.get('audiobook_language_profile_id'),
                 "notify_email": list_item.get('notify_email'),
+                "notify_cc": list_item.get('notify_cc'),
+                "notify_bcc": list_item.get('notify_bcc'),
                 "notify_new_books": list_item.get('notify_new_books', False),
                 "notify_available": list_item.get('notify_available', False),
             })

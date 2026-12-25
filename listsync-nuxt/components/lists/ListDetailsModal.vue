@@ -188,6 +188,20 @@
             placeholder="marxer.noemie@gmail.com"
           />
 
+          <Input
+            v-model="notifySettings.cc"
+            label="CC (optional)"
+            type="text"
+            placeholder="another@example.com, second@example.com"
+          />
+
+          <Input
+            v-model="notifySettings.bcc"
+            label="CCI (optional)"
+            type="text"
+            placeholder="hidden@example.com"
+          />
+
           <label class="flex items-start gap-2 cursor-pointer group">
             <input
               v-model="notifySettings.notify_new_books"
@@ -373,6 +387,8 @@ const audiobookProfileId = ref<number>(0)
 const savingNotifySettings = ref(false)
 const notifySettings = reactive({
   email: '',
+  cc: '',
+  bcc: '',
   notify_new_books: false,
   notify_available: false,
 })
@@ -401,6 +417,8 @@ const applyListSettings = () => {
   ebookProfileId.value = props.list?.ebook_language_profile_id || 0
   audiobookProfileId.value = props.list?.audiobook_language_profile_id || 0
   notifySettings.email = props.list?.notify_email || ''
+  notifySettings.cc = props.list?.notify_cc || ''
+  notifySettings.bcc = props.list?.notify_bcc || ''
   notifySettings.notify_new_books = props.list?.notify_new_books === true
   notifySettings.notify_available = props.list?.notify_available === true
 }
@@ -471,10 +489,14 @@ const saveNotifySettings = async () => {
   try {
     const response = await api.updateList(props.list.list_type, props.list.list_id, {
       notify_email: notifySettings.email.trim() || null,
+      notify_cc: notifySettings.cc.trim() || null,
+      notify_bcc: notifySettings.bcc.trim() || null,
       notify_new_books: notifySettings.notify_new_books,
       notify_available: notifySettings.notify_available,
     })
     notifySettings.email = response.notify_email || ''
+    notifySettings.cc = response.notify_cc || ''
+    notifySettings.bcc = response.notify_bcc || ''
     notifySettings.notify_new_books = response.notify_new_books === true
     notifySettings.notify_available = response.notify_available === true
     showSuccess('Notification settings saved')

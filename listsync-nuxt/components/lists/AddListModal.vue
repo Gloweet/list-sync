@@ -1119,7 +1119,7 @@ const openPresetUrl = (event: Event, provider: string, value: string) => {
 }
 
 const getFinalListId = () => {
-  if (isBabelio.value) return babelioEmail.value.trim().toLowerCase()
+  if (isBabelio.value) return `mabibliotheque:${babelioEmail.value.trim().toLowerCase()}`
   if (isTraktSpecial.value) {
     return `${selectedTraktType.value}:${selectedTraktMedia.value}`
   }

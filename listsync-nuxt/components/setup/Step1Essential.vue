@@ -47,6 +47,7 @@
           id="overseerr-api-key"
           v-model="localValue.overseerr_api_key"
           type="password"
+          revealable
           placeholder="••••••••••••••••"
           :icon="KeyIcon"
           :disabled="isValidating || isTestingOverseerr"

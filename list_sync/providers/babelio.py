@@ -603,6 +603,20 @@ def fetch_babelio_list(list_id: str = "mabibliotheque",
         List[Dict[str, Any]]: Book items (title, author, year, media_type="book",
             babelio_id, babelio_url, editor)
     """
+    if "@" in list_id and not list_id.startswith("mabibliotheque:"):
+        list_id = f"mabibliotheque:{list_id.strip().lower()}"
+
+    # A per-list Babelio list is tied to its own account. Never fall back to
+    # the instance-wide BABELIO_EMAIL/PASSWORD for it: that is a different
+    # person's bookshelf and would silently sync their books under this list.
+    if list_id.startswith("mabibliotheque:") and not (
+        settings and (settings.get("babelio_email") or "").strip() and settings.get("babelio_password")
+    ):
+        raise ValueError(
+            f"Babelio list '{list_id}' has no account credentials; refusing to fall back "
+            "to the instance-wide Babelio account"
+        )
+
     email, password = get_babelio_credentials(settings)
     if not (email and password):
         raise ValueError(

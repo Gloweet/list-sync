@@ -27,6 +27,7 @@
           <Input
             v-model="localValue.apiKey"
             type="password"
+            revealable
             placeholder="Enter your TMDB API Key"
             :icon="KeyIcon"
             @update:model-value="emitUpdate"

@@ -158,6 +158,7 @@
           <Input
             v-model="localValue.tmdb_key"
             type="password"
+            revealable
             placeholder="Enter TMDB API key for faster processing"
             :icon="KeyIcon"
             :disabled="isValidating"

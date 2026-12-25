@@ -282,6 +282,8 @@ def fetch_media_from_lists(list_ids: List[Dict[str, str]], is_single_list: bool 
         
         list_type = list_info["type"]
         list_id = list_info["id"]
+        if list_type == "babelio" and "@" in list_id and not list_id.startswith("mabibliotheque:"):
+            list_id = f"mabibliotheque:{list_id.strip().lower()}"
         list_user_id = list_info.get("user_id", "1")
         # Per-list book settings (display name, download flags, language
         # profiles). Carried on every item so the book sync can use them.
@@ -1240,7 +1242,10 @@ def _send_new_books_digests(requested_by_list: Dict[Tuple[str, str], List[Dict[s
             if not settings.get("notify_new_books") or not settings.get("notify_email"):
                 continue
             list_name = settings.get("name") or list_id
-            send_new_books_digest(list_name, list_type.capitalize(), settings["notify_email"], books)
+            send_new_books_digest(
+                list_name, list_type.capitalize(), settings["notify_email"], books,
+                cc=settings.get("notify_cc"), bcc=settings.get("notify_bcc"),
+            )
         except Exception as e:
             logging.warning(f"Could not send 'new books' email for {list_type}:{list_id}: {e}")
 
@@ -1272,7 +1277,10 @@ def _after_download_scan_and_notify(
                     available.append(book)
             if available:
                 list_name = settings.get("name") or list_id
-                send_available_digest(list_name, settings["notify_email"], available)
+                send_available_digest(
+                    list_name, settings["notify_email"], available,
+                    cc=settings.get("notify_cc"), bcc=settings.get("notify_bcc"),
+                )
         except Exception as e:
             logging.warning(f"Could not send 'available' email for {list_type}:{list_id}: {e}")
 
@@ -2243,14 +2251,19 @@ def sync_single_list(
         Dict[str, Any]: Sync results
     """
     global _current_sync_session_id
-    
+
+    # Older frontends sent the bare Babelio email as list_id; resolve it to
+    # the canonical per-account id so its own credentials are used.
+    if list_type == "babelio" and "@" in list_id and not list_id.startswith("mabibliotheque:"):
+        list_id = f"mabibliotheque:{list_id.strip().lower()}"
+
     try:
         # Set up signal handlers for immediate termination support
         setup_sync_signal_handlers()
-        
+
         # Check and rotate logs if necessary before starting sync
         check_and_rotate_logs()
-        
+
         # Generate unique session ID for this sync
         import uuid
         session_id = f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{str(uuid.uuid4())[:8]}"

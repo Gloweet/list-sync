@@ -41,7 +41,20 @@ def get_smtp_config() -> Dict[str, Any]:
         return {"enabled": False, "host": "smtp.gmail.com", "port": 587, "username": "", "password": "", "from_email": ""}
 
 
-def send_email(to_email: str, subject: str, body: str, smtp_config: Optional[Dict[str, Any]] = None) -> bool:
+def _split_addresses(value: Optional[str]) -> List[str]:
+    if not value:
+        return []
+    return [part.strip() for part in str(value).replace(";", ",").split(",") if part.strip()]
+
+
+def send_email(
+    to_email: str,
+    subject: str,
+    body: str,
+    smtp_config: Optional[Dict[str, Any]] = None,
+    cc: Optional[str] = None,
+    bcc: Optional[str] = None,
+) -> bool:
     """Send a plain-text email over SMTP with STARTTLS. Returns True on success."""
     cfg = smtp_config or get_smtp_config()
 
@@ -52,17 +65,30 @@ def send_email(to_email: str, subject: str, body: str, smtp_config: Optional[Dic
         logging.warning("SMTP not fully configured or recipient missing - skipping email")
         return False
 
+    cc_list = _split_addresses(cc)
+    bcc_list = _split_addresses(bcc)
+    recipients = [to_email] + cc_list + bcc_list
+
     message = MIMEText(body, "plain", "utf-8")
     message["Subject"] = subject
     message["From"] = cfg.get("from_email") or cfg["username"]
     message["To"] = to_email
+    if cc_list:
+        message["Cc"] = ", ".join(cc_list)
+    if bcc_list:
+        message["Bcc"] = ", ".join(bcc_list)
 
     try:
+        payload = message.as_string()
+        # Bcc recipients receive the mail via the SMTP envelope, not a header.
+        if "Bcc" in message:
+            del message["Bcc"]
+            payload = message.as_string()
         with smtplib.SMTP(cfg["host"], cfg["port"], timeout=15) as server:
             server.starttls()
             server.login(cfg["username"], cfg["password"])
-            server.sendmail(message["From"], [to_email], message.as_string())
-        logging.info(f"📧 Sent email notification to {to_email}: {subject}")
+            server.sendmail(message["From"], recipients, payload)
+        logging.info(f"📧 Sent email notification to {to_email} (cc={cc_list}, bcc={bcc_list}): {subject}")
         return True
     except Exception as e:
         logging.error(f"Failed to send email to {to_email}: {e}")
@@ -78,7 +104,10 @@ def _format_books(items: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def send_new_books_digest(list_name: str, provider_label: str, recipient: str, items: List[Dict[str, Any]]) -> bool:
+def send_new_books_digest(
+    list_name: str, provider_label: str, recipient: str, items: List[Dict[str, Any]],
+    cc: Optional[str] = None, bcc: Optional[str] = None,
+) -> bool:
     """Digest sent when books from a list were just requested via Shelfmark."""
     if not items or not recipient:
         return False
@@ -90,10 +119,13 @@ def send_new_books_digest(list_name: str, provider_label: str, recipient: str, i
         f"{'ont' if count > 1 else 'a'} été récupéré{plural} :\n\n"
         f"{_format_books(items)}\n"
     )
-    return send_email(recipient, subject, body)
+    return send_email(recipient, subject, body, cc=cc, bcc=bcc)
 
 
-def send_available_digest(list_name: str, recipient: str, items: List[Dict[str, Any]]) -> bool:
+def send_available_digest(
+    list_name: str, recipient: str, items: List[Dict[str, Any]],
+    cc: Optional[str] = None, bcc: Optional[str] = None,
+) -> bool:
     """Digest sent once previously-requested books are visible in Komga."""
     if not items or not recipient:
         return False
@@ -105,4 +137,4 @@ def send_available_digest(list_name: str, recipient: str, items: List[Dict[str, 
         f"{'sont' if count > 1 else 'est'} maintenant disponible{plural} dans Komga :\n\n"
         f"{_format_books(items)}\n"
     )
-    return send_email(recipient, subject, body)
+    return send_email(recipient, subject, body, cc=cc, bcc=bcc)

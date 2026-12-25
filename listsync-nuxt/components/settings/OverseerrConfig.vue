@@ -57,6 +57,7 @@
           <Input
             v-model="localValue.apiKey"
             type="password"
+            revealable
             placeholder="Enter your Overseerr API key"
             :icon="KeyIcon"
             @update:model-value="emitUpdate"
